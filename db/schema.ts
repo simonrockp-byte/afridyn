@@ -263,6 +263,21 @@ export const documents = pgTable(
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidReason: text('void_reason'),
 
+    // ZRA Smart Invoice (invoices and credit notes). Filled from the VSDC's
+    // saveSales response; once zraRcptNo is set the document is fiscalised and
+    // can only be corrected with a credit note.
+    zraStatus: text('zra_status'), // null (not applicable) | pending | submitted | failed
+    zraRcptNo: integer('zra_rcpt_no'),
+    zraSdcId: text('zra_sdc_id'),
+    zraMrcNo: text('zra_mrc_no'),
+    zraIntrlData: text('zra_intrl_data'),
+    zraRcptSign: text('zra_rcpt_sign'),
+    zraQrUrl: text('zra_qr_url'),
+    zraRcptDate: text('zra_rcpt_date'), // yyyyMMddHHmmss as returned by the VSDC
+    zraError: text('zra_error'),
+    zraAttempts: integer('zra_attempts').notNull().default(0),
+    zraSubmittedAt: timestamp('zra_submitted_at', { withTimezone: true }),
+
     createdBy: uuid('created_by').references(() => users.id),
     deviceId: uuid('device_id').references(() => devices.id),
     ...syncColumns,
@@ -361,7 +376,46 @@ export const settings = pgTable('settings', {
   vatRate: real('vat_rate').notNull().default(0.16),
   // PDF / preview design: executive | industrial | minimal
   documentTemplate: text('document_template').notNull().default('executive'),
+
+  // ZRA Smart Invoice via a self-hosted VSDC. The VSDC URL is not secret on its
+  // own; the proxy token protecting it lives in the VSDC_TOKEN env var.
+  zraEnabled: boolean('zra_enabled').notNull().default(false),
+  zraVsdcUrl: text('zra_vsdc_url'),
+  zraBranchId: text('zra_branch_id').notNull().default('000'),
+  zraItemClassCode: text('zra_item_class_code'), // UNSPSC level-4 code used for new items
+  zraItemType: text('zra_item_type').notNull().default('3'), // 1 raw material, 2 finished product, 3 service
+  zraQtyUnitCode: text('zra_qty_unit_code').notNull().default('U'),
+  zraPkgUnitCode: text('zra_pkg_unit_code').notNull().default('NT'),
+  zraDevice: jsonb('zra_device').$type<ZraDevice>(), // from /initializer/selectInitInfo
   ...syncColumns,
+})
+
+export type ZraDevice = {
+  tpin: string
+  bhfId: string
+  dvcSrlNo: string
+  sdcId?: string
+  mrcNo?: string
+  taxprNm?: string
+  bhfNm?: string
+  initialisedAt: string
+}
+
+// Products/services registered with ZRA via /items/saveItem. Free-text lines
+// are matched by a normalised key so the same service reuses one item code.
+export const zraItems = pgTable('zra_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').notNull().unique(),
+  seq: integer('seq').notNull().unique(),
+  itemCd: text('item_cd').notNull().unique(),
+  itemNm: text('item_nm').notNull(),
+  itemClsCd: text('item_cls_cd').notNull(),
+  itemTyCd: text('item_ty_cd').notNull(),
+  qtyUnitCd: text('qty_unit_cd').notNull(),
+  pkgUnitCd: text('pkg_unit_cd').notNull(),
+  taxCategory: text('tax_category').notNull(),
+  registeredAt: timestamp('registered_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
 // ---------------------------------------------------------------------------
@@ -414,3 +468,4 @@ export type DocumentRow = typeof documents.$inferSelect
 export type PaymentRow = typeof payments.$inferSelect
 export type OrderRequestRow = typeof orderRequests.$inferSelect
 export type SettingsRow = typeof settings.$inferSelect
+export type ZraItemRow = typeof zraItems.$inferSelect

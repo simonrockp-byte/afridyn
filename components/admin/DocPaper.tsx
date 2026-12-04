@@ -176,6 +176,29 @@ export function DocPaper({ view }: { view: DocView }) {
           </div>
         )}
 
+        {view.zra && (
+          <div className="mt-6 flex flex-wrap justify-between gap-3 p-3 text-[11.5px]" style={{ border: `1px solid ${t.line}`, borderLeft: '3px solid #15803D' }}>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-[12.5px] mb-1" style={{ color: t.primary }}>ZRA Smart Invoice — fiscal receipt</p>
+              <dl className="grid grid-cols-[110px_1fr] gap-x-2 gap-y-0.5">
+                {([
+                  ['SDC ID', view.zra.sdcId],
+                  ['Receipt no.', String(view.zra.rcptNo)],
+                  ['Date & time', view.zra.date],
+                  ['MRC', view.zra.mrcNo],
+                  ['Internal data', view.zra.intrlData],
+                  ['Receipt signature', view.zra.rcptSign],
+                ] as const).filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="contents"><dt style={{ color: t.muted }}>{k}</dt><dd className="font-mono break-all">{v}</dd></div>
+                ))}
+              </dl>
+            </div>
+            {view.zra.qrUrl && (
+              <a href={view.zra.qrUrl} target="_blank" rel="noopener noreferrer" className="self-center text-[11.5px] font-semibold underline" style={{ color: '#15803D' }}>Verify with ZRA ↗</a>
+            )}
+          </div>
+        )}
+
         <div className="mt-12 grid sm:grid-cols-2 gap-8 text-[11px]" style={{ color: t.muted }}>
           {view.signatures.map((s) => <p key={s} className="border-t pt-1.5" style={{ borderColor: t.ink }}>{s}</p>)}
         </div>

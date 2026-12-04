@@ -20,6 +20,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const view = buildDocView({ doc, settings, payments, source, settle })
   const balance = doc.type === 'invoice' ? invoiceBalance(doc.total, settle.paid, settle.credited, doc.status) : doc.total
   const related = [...(source ? [source] : []), ...children]
+  const zraApplies = (doc.type === 'invoice' || doc.type === 'credit_note') && (!!settings?.zraEnabled || !!doc.zraStatus)
 
   return (
     <>
@@ -79,6 +80,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             clientPhone={doc.clientSnapshot.phone ?? null}
             shareUrl={`${SITE_URL}/d/${doc.shareToken}`}
             view={view}
+            zra={zraApplies ? { status: doc.zraStatus, error: doc.zraError } : null}
           />
           <p className="mt-3 text-[12.5px]"><Link href={`/admin/clients/${doc.clientId}`} className="hover:text-white underline underline-offset-4" style={{ color: 'var(--ax-dim)' }}>Open client →</Link></p>
         </div>

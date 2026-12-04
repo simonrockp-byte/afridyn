@@ -1,7 +1,7 @@
 import { Document, Image, Page, Text, View } from '@react-pdf/renderer'
 import { formatZMW } from '../money'
 import type { DocView } from '../doc-view'
-import { templateFor } from './templates'
+import { templateFor, type Template } from './templates'
 import { Footer, Label, Letterhead, PAD, Stamp, Watermark, type Assets } from './parts'
 
 // Afridyn document PDF, built on the device. One layout, three looks
@@ -137,6 +137,7 @@ export function DocumentPdf({ view, assets = {} }: { view: DocView; assets?: Ass
                   All amounts in Zambian Kwacha (ZMW).
                 </Text>
                 <Stamp text={view.watermark} t={t} />
+                {view.zra ? <ZraBox view={view} t={t} qr={assets.zraQr} /> : null}
               </View>
               <View style={{ width: 232 }}>
                 {view.totals.map((x) =>
@@ -196,6 +197,8 @@ export function DocumentPdf({ view, assets = {} }: { view: DocView; assets?: Ass
 
           {!view.totals.length ? <Stamp text={view.watermark} t={t} /> : null}
 
+          {view.zra && !view.totals.length ? <ZraBox view={view} t={t} qr={assets.zraQr} /> : null}
+
           {/* Signatures + verification QR */}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 30 }} wrap={false}>
             <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', paddingRight: assets.qr ? 22 : 0 }}>
@@ -223,5 +226,33 @@ export function DocumentPdf({ view, assets = {} }: { view: DocView; assets?: Ass
         <Footer t={t} b={b} right={view.number} />
       </Page>
     </Document>
+  )
+}
+
+/** ZRA Smart Invoice fiscal data (spec: SDC ID, receipt no., date, MRC, internal data, signature, QR). */
+function ZraBox({ view, t, qr }: { view: DocView; t: Template; qr?: string }) {
+  const z = view.zra!
+  const rows = [
+    ['SDC ID', z.sdcId], ['Receipt no.', String(z.rcptNo)], ['Date & time', z.date ?? ''], ['MRC', z.mrcNo ?? ''],
+    ['Internal data', z.intrlData ?? ''], ['Signature', z.rcptSign ?? ''],
+  ].filter(([, v]) => v)
+  return (
+    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', borderWidth: 0.75, borderColor: t.line, borderLeftWidth: 2.5, borderLeftColor: '#15803D' }} wrap={false}>
+      <View style={{ flex: 1, paddingVertical: 5, paddingHorizontal: 7 }}>
+        <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 8, color: t.primary, marginBottom: 2.5 }}>ZRA Smart Invoice</Text>
+        {rows.map(([k, v]) => (
+          <View key={k} style={{ flexDirection: 'row', marginBottom: 1 }}>
+            <Text style={{ width: 54, color: t.muted, fontSize: 6.6 }}>{k}</Text>
+            <Text style={{ flex: 1, fontFamily: 'Courier', fontSize: 6.6 }}>{v}</Text>
+          </View>
+        ))}
+      </View>
+      {qr ? (
+        <View style={{ paddingVertical: 5, paddingRight: 7, alignItems: 'center' }}>
+          <Image src={qr} style={{ width: 44, height: 44 }} />
+          <Text style={{ fontSize: 5.8, color: t.muted, marginTop: 2 }}>Verify with ZRA</Text>
+        </View>
+      ) : null}
+    </View>
   )
 }

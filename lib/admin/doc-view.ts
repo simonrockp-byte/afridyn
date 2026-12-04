@@ -45,6 +45,17 @@ export type DocView = {
   amountInWords: string | null
   /** Public link encoded in the QR code. */
   shareUrl: string | null
+  /** ZRA Smart Invoice fiscal data, once ZRA has accepted the document. */
+  zra: ZraBlock | null
+}
+
+export type ZraBlock = { sdcId: string; rcptNo: number; mrcNo: string | null; intrlData: string | null; rcptSign: string | null; date: string | null; qrUrl: string | null }
+
+/** yyyyMMddHHmmss → "04/12/2026 14:03:22". */
+function zraDate(d: string | null): string | null {
+  if (!d || d.length < 8) return d
+  const t = d.length >= 14 ? ` ${d.slice(8, 10)}:${d.slice(10, 12)}:${d.slice(12, 14)}` : ''
+  return `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}${t}`
 }
 
 export function businessFrom(s: SettingsRow | null | undefined): Business {
@@ -176,5 +187,8 @@ export function buildDocView(args: {
       : null,
     amountInWords: doc.type !== 'delivery_note' && doc.total > 0 ? kwachaInWords(doc.total) : null,
     shareUrl: doc.shareToken ? `${SITE_URL}/d/${doc.shareToken}` : null,
+    zra: doc.zraRcptNo && doc.zraSdcId
+      ? { sdcId: doc.zraSdcId, rcptNo: doc.zraRcptNo, mrcNo: doc.zraMrcNo, intrlData: doc.zraIntrlData, rcptSign: doc.zraRcptSign, date: zraDate(doc.zraRcptDate), qrUrl: doc.zraQrUrl }
+      : null,
   }
 }

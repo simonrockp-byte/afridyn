@@ -23,6 +23,7 @@ import {
 } from './documents'
 import { getSettings, invoiceSettlement } from './data'
 import { allocateNumber } from './numbering'
+import { FISCAL_TYPES, fiscaliseDocument, zraReadiness } from '@/lib/zra/fiscalise'
 
 // Every action re-checks the session (requireUser) — the proxy is not the gate.
 
@@ -200,16 +201,34 @@ export async function issueDocument(id: string): Promise<{ error?: string }> {
   const user = await requireUser()
   const doc = await loadDoc(id)
   if (doc.status !== 'draft') return {}
+  const zra = FISCAL_TYPES.has(doc.type) ? zraReadiness(await getSettings()) : null
   if (doc.type === 'credit_note' && doc.sourceDocumentId) {
     const inv = await loadDoc(doc.sourceDocumentId)
     const { paid, credited } = await invoiceSettlement(inv.id)
     if (doc.total > inv.total - paid - credited) return { error: 'The credit is more than the balance still owed on the invoice. Reduce the lines, or record a refund separately.' }
+    if (zra?.ok && !inv.zraRcptNo) return { error: `Invoice ${inv.number} has not been accepted by ZRA yet. Send it to ZRA first, then issue this credit note.` }
   }
   await getDb().update(documents).set({ status: 'sent', sentAt: new Date(), version: doc.version + 1, updatedAt: new Date() }).where(eq(documents.id, id))
   if (doc.type === 'credit_note' && doc.sourceDocumentId) await refreshInvoiceStatus(doc.sourceDocumentId)
   await audit(user.id, user.deviceId, 'issue', 'document', id)
+  let error: string | undefined
+  if (zra?.ok) {
+    // Issued locally either way; if ZRA is unreachable the document waits with a Retry button.
+    const r = await fiscaliseDocument(id, user.name)
+    await audit(user.id, user.deviceId, `zra_${r.status}`, 'document', id, r.message ? { message: r.message } : undefined)
+    if (r.status === 'failed') error = `Issued, but not yet accepted by ZRA: ${r.message} Use “Send to ZRA” to retry.`
+  }
   touchAdmin()
-  return {}
+  return error ? { error } : {}
+}
+
+/** Sends (or re-sends) an issued invoice / credit note to ZRA Smart Invoice. */
+export async function sendToZra(id: string): Promise<{ error?: string }> {
+  const user = await requireUser()
+  const r = await fiscaliseDocument(id, user.name)
+  await audit(user.id, user.deviceId, `zra_${r.status}`, 'document', id, r.message ? { message: r.message } : undefined)
+  touchAdmin()
+  return r.status === 'submitted' ? {} : { error: r.message ?? 'Not sent.' }
 }
 
 export async function acceptQuotation(id: string) {
@@ -354,6 +373,8 @@ export async function voidDocument(id: string, reason: string) {
   const user = await requireUser()
   const doc = await loadDoc(id)
   if (doc.status === 'void') return
+  if (doc.zraRcptNo) throw new Error('This document has been reported to ZRA and cannot be voided. Issue a credit note instead.')
+  if (doc.zraStatus === 'pending') throw new Error('This document is being sent to ZRA right now. Try again in a minute.')
   const db = getDb()
   await db.update(documents).set({ status: 'void', voidedAt: new Date(), voidReason: reason.trim().slice(0, 500) || null, version: doc.version + 1, updatedAt: new Date() }).where(eq(documents.id, id))
   if (doc.type === 'receipt' && doc.paymentId) {

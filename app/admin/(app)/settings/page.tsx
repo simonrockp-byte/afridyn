@@ -9,6 +9,7 @@ import { OPEN_MODE_EMAIL } from '@/lib/auth/open-mode'
 import { PageHeader, Panel } from '@/components/admin/ui'
 import { SettingsForm } from './SettingsForm'
 import { UsersPanel } from './UsersPanel'
+import { ZraPanel } from './ZraPanel'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -38,9 +39,10 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader code="SE-00" title="Settings" lead="Company details, payment information, standard terms and users." />
+      <PageHeader code="SE-00" title="Settings" lead="Company details, payment information, standard terms, ZRA Smart Invoice and users." />
       <div className="space-y-4">
         <SettingsForm s={s} defaults={defaults} />
+        <ZraPanel s={s} tokenSet={!!process.env.VSDC_TOKEN} />
         <UsersPanel users={rows.map((u) => ({ ...u, isTest: u.email === OPEN_MODE_EMAIL, isYou: u.id === me.id }))} />
       </div>
     </>

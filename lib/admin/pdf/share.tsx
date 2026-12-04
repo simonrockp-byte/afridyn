@@ -6,23 +6,25 @@ import type { Assets } from './parts'
 // Builds the PDF on the device. The renderer (~1 MB) loads only when someone
 // taps Share or Download (Milo pattern).
 
-/** Logo URLs plus, when the document has a public link, a QR code for it. */
-export async function pdfAssets(shareUrl?: string | null): Promise<Assets> {
+/** Logo URLs plus QR codes for the public link and, once fiscalised, ZRA's verification link. */
+export async function pdfAssets(shareUrl?: string | null, zraQrUrl?: string | null): Promise<Assets> {
   const origin = window.location.origin
   const assets: Assets = { logoMark: `${origin}/images/logo-mark.png`, logoFull: `${origin}/images/logo-full.png` }
-  if (shareUrl) {
+  if (shareUrl || zraQrUrl) {
     try {
       const QR = await import('qrcode')
-      assets.qr = await QR.toDataURL(shareUrl, { margin: 0, width: 260, errorCorrectionLevel: 'M', color: { dark: '#0B1220', light: '#FFFFFF' } })
+      const opts = { margin: 0, width: 260, errorCorrectionLevel: 'M' as const, color: { dark: '#0B1220', light: '#FFFFFF' } }
+      if (shareUrl) assets.qr = await QR.toDataURL(shareUrl, opts)
+      if (zraQrUrl) assets.zraQr = await QR.toDataURL(zraQrUrl, opts)
     } catch {
-      // A PDF without the QR is still a valid document.
+      // A PDF without the QR is still a valid document (the ZRA codes are printed as text too).
     }
   }
   return assets
 }
 
 export async function buildPdfBlob(view: DocView): Promise<Blob> {
-  const [{ pdf }, { DocumentPdf }, assets] = await Promise.all([import('@react-pdf/renderer'), import('./document-pdf'), pdfAssets(view.shareUrl)])
+  const [{ pdf }, { DocumentPdf }, assets] = await Promise.all([import('@react-pdf/renderer'), import('./document-pdf'), pdfAssets(view.shareUrl, view.zra?.qrUrl)])
   return pdf(<DocumentPdf view={view} assets={assets} />).toBlob()
 }
 

@@ -2,9 +2,9 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Pencil, Send, CheckCircle2, ArrowRightLeft, Wallet, Truck, Ban, Trash2, Share2, Download, Link2, MessageCircle, Eye } from 'lucide-react'
+import { Pencil, Send, CheckCircle2, ArrowRightLeft, Wallet, Truck, Ban, Trash2, Share2, Download, Link2, MessageCircle, Eye, ShieldCheck, RefreshCw } from 'lucide-react'
 import {
-  acceptQuotation, convertDocument, deleteDraft, issueDocument, markDelivered, recordPayment, setCreditReason, voidDocument,
+  acceptQuotation, convertDocument, deleteDraft, issueDocument, markDelivered, recordPayment, sendToZra, setCreditReason, voidDocument,
 } from '@/lib/admin/actions'
 import { CONVERT_TARGETS, DOC_META, PAYMENT_METHODS, todayInLusaka, type DocStatus, type DocType, type PaymentMethod } from '@/lib/admin/documents'
 import { formatZMW, parseKwachaInput, toKwacha } from '@/lib/admin/money'
@@ -21,6 +21,8 @@ type Props = {
   clientPhone: string | null
   shareUrl: string
   view: DocView
+  /** Set when this document must be accepted by ZRA Smart Invoice before it goes to the client. */
+  zra: { status: string | null; error: string | null } | null
 }
 
 const btn = 'ax-btn !min-h-[42px] !px-4 w-full justify-start disabled:opacity-60'
@@ -34,6 +36,9 @@ export function DocumentActions(p: Props) {
   const meta = DOC_META[p.type]
   const draft = p.status === 'draft'
   const live = p.status !== 'void' && !draft
+  const fiscalised = !!p.view.zra
+  // Issued but not yet accepted by ZRA: keep it from reaching the client.
+  const awaitingZra = !!p.zra && live && !fiscalised
 
   const run = (fn: () => Promise<unknown>, done?: string) =>
     start(async () => {
@@ -107,7 +112,7 @@ export function DocumentActions(p: Props) {
         ))}
         {p.type === 'invoice' && live && p.balance > 0 && <PaymentForm invoiceId={p.id} balance={p.balance} pending={pending} run={run} onReceipt={(rid) => router.push(`/admin/documents/${rid}`)} />}
         {p.type === 'delivery_note' && (p.status === 'sent' || draft) && <DeliveredForm id={p.id} pending={pending} run={run} />}
-        {live && <VoidForm id={p.id} type={p.type} pending={pending} run={run} />}
+        {live && !fiscalised && <VoidForm id={p.id} type={p.type} pending={pending} run={run} />}
         {draft && (
           <button className={`${btn} ax-btn-ghost`} disabled={pending} onClick={() => { if (confirm('Delete this draft? This can’t be undone.')) run(() => deleteDraft(p.id)) }}>
             <Trash2 size={15} aria-hidden /> Delete draft
@@ -117,13 +122,35 @@ export function DocumentActions(p: Props) {
         {err && <p role="alert" className="text-[13px] pt-1" style={{ color: 'var(--ax-error)' }}>{err}</p>}
       </section>
 
+      {/* ZRA Smart Invoice */}
+      {p.zra && !draft && (
+        <section className="ax-panel p-4 space-y-2" aria-live="polite">
+          <h2 className="ax-spec mb-1 flex items-center gap-2" style={{ color: 'var(--ax-text)' }}><ShieldCheck size={15} aria-hidden /> ZRA Smart Invoice</h2>
+          {fiscalised ? (
+            <p className="text-[13px]" style={{ color: 'var(--ax-green)' }}>Accepted by ZRA · receipt {p.view.zra!.rcptNo} · {p.view.zra!.sdcId}. To correct it, issue a credit note.</p>
+          ) : p.status === 'void' ? (
+            <p className="text-[13px]" style={{ color: 'var(--ax-dim)' }}>Voided before it reached ZRA.</p>
+          ) : (
+            <>
+              <p className="text-[13px]" style={{ color: p.zra.status === 'failed' ? 'var(--ax-error)' : 'var(--ax-dim)' }}>
+                {p.zra.status === 'pending' ? 'Being sent to ZRA…' : p.zra.status === 'failed' ? `Not accepted yet: ${p.zra.error ?? 'unknown error'}` : 'Not sent to ZRA yet.'}
+              </p>
+              <button className={`${btn} ax-btn-copper`} disabled={pending} onClick={() => run(() => sendToZra(p.id), 'Accepted by ZRA.')}>
+                <RefreshCw size={15} aria-hidden /> {p.zra.status ? 'Retry sending to ZRA' : 'Send to ZRA'}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
       {/* Share */}
       <section className="ax-panel p-4 space-y-2">
         <h2 className="ax-spec mb-2" style={{ color: 'var(--ax-text)' }}>Send</h2>
-        <button className={`${btn} ax-btn-copper`} disabled={pdfBusy} onClick={() => sharePdfNow('share')}><Share2 size={15} aria-hidden /> {pdfBusy ? 'Building PDF…' : 'Share PDF (WhatsApp…)'}</button>
-        <button className={`${btn} ax-btn-ghost`} disabled={pdfBusy} onClick={() => sharePdfNow('download')}><Download size={15} aria-hidden /> Download PDF</button>
+        {awaitingZra && <p className="text-[12.5px]" style={{ color: 'var(--ax-faint)' }}>Sharing unlocks once ZRA accepts this {meta.title.toLowerCase()}, so the client always gets the fiscal copy. You can still preview it.</p>}
+        <button className={`${btn} ax-btn-copper`} disabled={pdfBusy || awaitingZra} onClick={() => sharePdfNow('share')}><Share2 size={15} aria-hidden /> {pdfBusy ? 'Building PDF…' : 'Share PDF (WhatsApp…)'}</button>
+        <button className={`${btn} ax-btn-ghost`} disabled={pdfBusy || awaitingZra} onClick={() => sharePdfNow('download')}><Download size={15} aria-hidden /> Download PDF</button>
         <button className={`${btn} ax-btn-ghost`} disabled={pdfBusy} onClick={() => sharePdfNow('preview')}><Eye size={15} aria-hidden /> Preview PDF</button>
-        {!draft && (
+        {!draft && !awaitingZra && (
           <>
             <a className={`${btn} ax-btn-ghost`} href={`https://wa.me/${waPhone ?? ''}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer">
               <MessageCircle size={15} aria-hidden /> WhatsApp link{waPhone ? '' : ' (choose chat)'}

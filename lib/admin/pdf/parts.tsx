@@ -5,7 +5,7 @@ import type { Template } from './templates'
 
 // Shared letterhead, footer and stamp used by every Afridyn PDF.
 
-export type Assets = { logoMark?: string; logoFull?: string; qr?: string }
+export type Assets = { logoMark?: string; logoFull?: string; qr?: string; zraQr?: string }
 
 export const PAD = 38
 

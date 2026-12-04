@@ -34,6 +34,9 @@ const viewFor = (template: TemplateId, watermark: string | null): DocView => ({
   terms: ['Payment is due by the due date shown above.', 'Please quote the invoice number as your payment reference.'],
   showPaymentDetails: true, signatures: ['Customer signature', 'For Afridyn Engineering Limited'], watermark,
   amountInWords: kwachaInWords(390000), shareUrl: 'https://afridyn.world/d/sample-token',
+  zra: template === 'executive'
+    ? { sdcId: 'SDC0010000553', rcptNo: 12, mrcNo: 'WIS00001092', intrlData: 'SAMPLEINTRLDATA000012', rcptSign: 'SAMPLESIGN00000012', date: '27/11/2026 10:14:05', qrUrl: 'https://sandboxportal.zra.org.zm/sample' }
+    : null,
 })
 
 async function main() {
@@ -41,9 +44,10 @@ async function main() {
     logoMark: `data:image/png;base64,${readFileSync('public/images/logo-mark.png').toString('base64')}`,
     logoFull: `data:image/png;base64,${readFileSync('public/images/logo-full.png').toString('base64')}`,
     qr: await QR.toDataURL('https://afridyn.world/d/sample-token', { margin: 0, width: 260 }),
+    zraQr: await QR.toDataURL('https://sandboxportal.zra.org.zm/sample', { margin: 0, width: 260 }),
   }
   for (const t of ['executive', 'industrial', 'minimal'] as const) {
-    await renderToFile(<DocumentPdf view={viewFor(t, t === 'executive' ? null : t === 'industrial' ? 'PAID' : 'DRAFT')} assets={assets} />, path.join(out, `invoice-${t}.pdf`))
+    await renderToFile(<DocumentPdf view={viewFor(t, t === 'minimal' ? 'DRAFT' : null)} assets={assets} />, path.join(out, `invoice-${t}.pdf`))
     await renderToFile(
       <StatementPdf assets={assets} view={{
         business: { ...base, template: t }, client: { name: 'TEST — Demo Mining Ltd', contactPerson: 'Test Contact', address: 'Plot 1, Test Road, Kitwe', tpin: '1000000000' },
